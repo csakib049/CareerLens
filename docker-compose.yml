@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16
+    container_name: careerlens-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: careerlens
+      POSTGRES_PASSWORD: careerlens
+      POSTGRES_DB: careerlens
+    ports:
+      - "5432:5432"
+    volumes:
+      - careerlens-data:/var/lib/postgresql/data
+
+volumes:
+  careerlens-data:

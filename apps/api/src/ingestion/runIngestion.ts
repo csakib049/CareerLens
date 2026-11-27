@@ -1,0 +1,121 @@
+import { desc, eq, sql } from "drizzle-orm";
+import { db, pool } from "../db/client";
+import { ingestionRuns, jobs } from "../db/schema";
+import type { SourceAdapter } from "./types";
+import { remotiveAdapter } from "./adapters/remotive.adapter";
+import { arbeitnowAdapter } from "./adapters/arbeitnow.adapter";
+
+const adapters: SourceAdapter[] = [remotiveAdapter, arbeitnowAdapter];
+
+/**
+ * Safe mode: decide if it is too soon to call this source again.
+ * Every attempt counts, including failed ones, so we never hammer a source that is erroring.
+ */
+async function tooSoon(adapter: SourceAdapter): Promise<string | null> {
+  const [last] = await db
+    .select({ startedAt: ingestionRuns.startedAt, status: ingestionRuns.status })
+    .from(ingestionRuns)
+    .where(eq(ingestionRuns.source, adapter.name))
+    .orderBy(desc(ingestionRuns.startedAt))
+    .limit(1);
+
+  if (!last) return null;
+
+  const minutesAgo = (Date.now() - last.startedAt.getTime()) / 60_000;
+  const wait =
+    last.status === "failed" ? adapter.failureCooldownMinutes : adapter.minIntervalMinutes;
+
+  if (minutesAgo < wait) {
+    const remaining = Math.ceil(wait - minutesAgo);
+    return `last run (${last.status}) was ${Math.floor(minutesAgo)} min ago; wait ${remaining} more min`;
+  }
+  return null;
+}
+
+async function runAdapter(adapter: SourceAdapter, force: boolean) {
+  if (!force) {
+    const reason = await tooSoon(adapter);
+    if (reason) {
+      console.log(`[${adapter.name}] SKIPPED (safe mode): ${reason}. Use --force only if you must.`);
+      return;
+    }
+  } else {
+    console.warn(`[${adapter.name}] --force used: safe-mode timer ignored. Be careful.`);
+  }
+
+  const [run] = await db
+    .insert(ingestionRuns)
+    .values({ source: adapter.name })
+    .returning({ id: ingestionRuns.id });
+
+  try {
+    const { jobs: fetched, fetchedCount, skippedCount } = await adapter.fetchJobs();
+
+    let saved = 0;
+    for (const job of fetched) {
+      await db
+        .insert(jobs)
+        .values({ ...job })
+        .onConflictDoUpdate({
+          target: [jobs.source, jobs.sourceJobId],
+          set: {
+            title: job.title,
+            company: job.company,
+            description: job.description,
+            location: job.location,
+            isRemote: job.isRemote,
+            jobType: job.jobType,
+            applyUrl: job.applyUrl,
+            applyDomain: job.applyDomain,
+            postedAt: job.postedAt,
+            dedupeHash: job.dedupeHash,
+            // Seen again: update timestamps and bring it back to active.
+            lastSeenAt: sql`now()`,
+            missedRuns: 0,
+            status: "active",
+          },
+        });
+      saved++;
+    }
+
+    await db
+      .update(ingestionRuns)
+      .set({
+        status: "success",
+        finishedAt: sql`now()`,
+        jobsFetched: fetchedCount,
+        jobsSaved: saved,
+        jobsSkipped: skippedCount,
+      })
+      .where(eq(ingestionRuns.id, run.id));
+
+    console.log(
+      `[${adapter.name}] success: fetched ${fetchedCount}, saved ${saved}, skipped ${skippedCount}`,
+    );
+
+    // TODO (Phase 6): after a SUCCESSFUL run, add +1 to missed_runs for active jobs of this
+    // source that were not in this result, and expire at 3. Never do this when the run failed.
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // Failed fetch: log it and change NOTHING in the jobs table.
+    await db
+      .update(ingestionRuns)
+      .set({ status: "failed", finishedAt: sql`now()`, error: message })
+      .where(eq(ingestionRuns.id, run.id));
+    console.error(`[${adapter.name}] FAILED: ${message}`);
+  }
+}
+
+async function main() {
+  const force = process.argv.includes("--force");
+  for (const adapter of adapters) {
+    await runAdapter(adapter, force);
+  }
+  await pool.end();
+}
+
+main().catch(async (err) => {
+  console.error(err);
+  await pool.end();
+  process.exit(1);
+});
