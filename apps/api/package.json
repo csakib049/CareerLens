@@ -10,15 +10,20 @@
     "db:studio": "drizzle-kit studio",
     "ingest": "tsx src/ingestion/runIngestion.ts",
     "reprocess": "tsx src/ingestion/reprocess.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev": "tsx watch src/server.ts"
   },
   "dependencies": {
+    "cors": "^2.8.6",
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.44.0",
+    "express": "^5.3.0",
     "pg": "^8.13.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.10",
     "drizzle-kit": "^0.31.0",

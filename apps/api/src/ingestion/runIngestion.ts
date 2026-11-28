@@ -6,6 +6,7 @@ import { remotiveAdapter } from "./adapters/remotive.adapter";
 import { arbeitnowAdapter } from "./adapters/arbeitnow.adapter";
 import { detectLevel } from "./detectLevel";
 import { detectRemote } from "./detectRemote";
+import { extractSkills } from "./extractSkills";
 
 const adapters: SourceAdapter[] = [remotiveAdapter, arbeitnowAdapter];
 
@@ -56,6 +57,7 @@ async function runAdapter(adapter: SourceAdapter, force: boolean) {
     let saved = 0;
     for (const job of fetched) {
       const { level, confidence } = detectLevel(job.title, job.description);
+      const skills = extractSkills(job.title, job.description);
       const remoteScope = detectRemote({
         title: job.title,
         description: job.description,
@@ -64,7 +66,7 @@ async function runAdapter(adapter: SourceAdapter, force: boolean) {
       });
       await db
         .insert(jobs)
-        .values({ ...job, experienceLevel: level, levelConfidence: confidence, remoteScope })
+        .values({ ...job, experienceLevel: level, levelConfidence: confidence, remoteScope, skills })
         .onConflictDoUpdate({
           target: [jobs.source, jobs.sourceJobId],
           set: {
@@ -78,6 +80,10 @@ async function runAdapter(adapter: SourceAdapter, force: boolean) {
             applyDomain: job.applyDomain,
             postedAt: job.postedAt,
             dedupeHash: job.dedupeHash,
+            experienceLevel: level,
+            levelConfidence: confidence,
+            remoteScope,
+            skills,
             // Seen again: update timestamps and bring it back to active.
             lastSeenAt: sql`now()`,
             missedRuns: 0,

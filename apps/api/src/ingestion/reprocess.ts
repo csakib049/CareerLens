@@ -3,6 +3,7 @@ import { db, pool } from "../db/client";
 import { jobs } from "../db/schema";
 import { detectLevel } from "./detectLevel";
 import { detectRemote } from "./detectRemote";
+import { extractSkills } from "./extractSkills";
 
 /**
  * Re-runs our detection code on jobs that are ALREADY in the database.
@@ -27,9 +28,11 @@ async function main() {
       location: row.location,
       isRemote: row.isRemote,
     });
+    const skills = extractSkills(row.title, row.description);
+
     await db
       .update(jobs)
-      .set({ experienceLevel: level, levelConfidence: confidence, remoteScope })
+      .set({ experienceLevel: level, levelConfidence: confidence, remoteScope, skills })
       .where(eq(jobs.id, row.id));
   }
 

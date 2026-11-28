@@ -8,6 +8,13 @@
       "when": 1795739568335,
       "tag": "0000_premium_hercules",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795878444653,
+      "tag": "0001_add_search_vector",
+      "breakpoints": true
     }
   ]
 }
