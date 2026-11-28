@@ -2,40 +2,33 @@ import { z } from "zod";
 import { env } from "../../config";
 import type { FetchResult, NormalizedJob, SourceAdapter } from "../types";
 import { getDomain, makeDedupeHash, stripHtml } from "../normalize";
+import { isTechJob } from "../techFilter";
 
+/**
+ * SAFE MODE for Arbeitnow:
+ *  - ONE request per run (page 1 only). No looping through pages yet.
+ *  - The runner waits 6 hours between runs (12 hours after a failure).
+ *  - No retry on 403/429.
+ *  - We keep Arbeitnow's own job URL as the apply link (credit + link back).
+ */
 const ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api";
 
-
 const arbeitnowJobSchema = z.object({
-    slug: z.string().min(1),
-    company_name: z.string().min(1),
-    title: z.string().min(1),
-    description: z.string().optional().default(""),
-    remote: z.boolean().optional().default(false),
-    url: z.string().url(),
-    tags: z.array(z.string()).optional().default([]),
-    job_types: z.array(z.string()).optional().default([]),
-    location: z.string().optional().default(""),
-    created_at: z.number().optional(),
+  slug: z.string().min(1),
+  company_name: z.string().min(1),
+  title: z.string().min(1),
+  description: z.string().optional().default(""),
+  remote: z.boolean().optional().default(false),
+  url: z.string().url(),
+  tags: z.array(z.string()).optional().default([]),
+  job_types: z.array(z.string()).optional().default([]),
+  location: z.string().optional().default(""),
+  created_at: z.number().optional(),
 });
 
-
 const responseSchema = z.object({
-    data: z.array(z.unknown()),
-})
-
-// Arbeitnow has ALL kinds of jobs. This is a rough tech filter. We improve it later (Phase 3).
-const TECH_TAGS = ["information technology", "software development"];
-const TECH_STEMS =
-    /\b(software|entwickl|developer|devops|front-?end|back-?end|full[- ]?stack|programm|machine learning|cybersecurity|data scien|data engineer|data analy)/i;
-const TECH_WORDS = /\b(qa|sre|java|python|react|node|ios|android|cloud|tester)\b/i;
-
-
-function isTechJob(title: string, tags: string[]): boolean {
-    const lowerTags = tags.map((t) => t.toLowerCase());
-    if(TECH_TAGS.some((t)=>lowerTags.includes(t)))return true;
-    return TECH_STEMS.test(title) || TECH_WORDS.test(title);
-}
+  data: z.array(z.unknown()),
+});
 
 function mapJobType(types: string[]): NormalizedJob["jobType"] {
   const text = types.join(" ").toLowerCase();
@@ -46,12 +39,10 @@ function mapJobType(types: string[]): NormalizedJob["jobType"] {
   return "other";
 }
 
-
 function userAgent(): string {
   const contact = env.CONTACT_EMAIL ? `; contact: ${env.CONTACT_EMAIL}` : "";
   return `CareerLens/0.1 (portfolio project${contact})`;
 }
-
 
 export const arbeitnowAdapter: SourceAdapter = {
   name: "arbeitnow",

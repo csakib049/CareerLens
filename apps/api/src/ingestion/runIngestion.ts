@@ -4,6 +4,8 @@ import { ingestionRuns, jobs } from "../db/schema";
 import type { SourceAdapter } from "./types";
 import { remotiveAdapter } from "./adapters/remotive.adapter";
 import { arbeitnowAdapter } from "./adapters/arbeitnow.adapter";
+import { detectLevel } from "./detectLevel";
+import { detectRemote } from "./detectRemote";
 
 const adapters: SourceAdapter[] = [remotiveAdapter, arbeitnowAdapter];
 
@@ -53,9 +55,16 @@ async function runAdapter(adapter: SourceAdapter, force: boolean) {
 
     let saved = 0;
     for (const job of fetched) {
+      const { level, confidence } = detectLevel(job.title, job.description);
+      const remoteScope = detectRemote({
+        title: job.title,
+        description: job.description,
+        location: job.location,
+        isRemote: job.isRemote,
+      });
       await db
         .insert(jobs)
-        .values({ ...job })
+        .values({ ...job, experienceLevel: level, levelConfidence: confidence, remoteScope })
         .onConflictDoUpdate({
           target: [jobs.source, jobs.sourceJobId],
           set: {

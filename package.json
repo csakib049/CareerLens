@@ -1,0 +1,6 @@
+{
+  "devDependencies": {
+    "vitest": "^5.1.2",
+    "test": "vitest run"
+  }
+}
