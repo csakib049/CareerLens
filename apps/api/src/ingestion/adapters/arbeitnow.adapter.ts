@@ -68,6 +68,7 @@ export const arbeitnowAdapter: SourceAdapter = {
 
     const jobs: NormalizedJob[] = [];
     let skippedCount = 0; // invalid jobs + non-tech jobs
+    let windowStart: Date | null = null; // oldest posted date in the whole feed
 
     for (const raw of body.data) {
       const parsed = arbeitnowJobSchema.safeParse(raw);
@@ -76,6 +77,11 @@ export const arbeitnowAdapter: SourceAdapter = {
         continue;
       }
       const j = parsed.data;
+
+      const postedAt = j.created_at ? new Date(j.created_at * 1000) : null;
+
+      // Track the window BEFORE the tech filter, so the filter can never shrink it.
+      if (postedAt && (windowStart === null || postedAt < windowStart)) windowStart = postedAt;
 
       if (!isTechJob(j.title, j.tags)) {
         skippedCount++;
@@ -95,11 +101,11 @@ export const arbeitnowAdapter: SourceAdapter = {
         jobType: mapJobType(j.job_types),
         applyUrl: j.url, // Arbeitnow's own page = our link back
         applyDomain: getDomain(j.url),
-        postedAt: j.created_at ? new Date(j.created_at * 1000) : null,
+        postedAt,
         dedupeHash: makeDedupeHash(j.company_name, j.title, location),
       });
     }
 
-    return { jobs, fetchedCount: body.data.length, skippedCount };
+    return { jobs, fetchedCount: body.data.length, skippedCount, windowStart };
   },
 };

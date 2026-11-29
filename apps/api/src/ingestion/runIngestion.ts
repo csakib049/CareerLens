@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db, pool } from "../db/client";
 import { ingestionRuns, jobs } from "../db/schema";
 import type { SourceAdapter } from "./types";
@@ -7,6 +7,7 @@ import { arbeitnowAdapter } from "./adapters/arbeitnow.adapter";
 import { detectLevel } from "./detectLevel";
 import { detectRemote } from "./detectRemote";
 import { extractSkills } from "./extractSkills";
+import { applyExpiry } from "./expiry";
 
 const adapters: SourceAdapter[] = [remotiveAdapter, arbeitnowAdapter];
 
@@ -52,7 +53,7 @@ async function runAdapter(adapter: SourceAdapter, force: boolean) {
     .returning({ id: ingestionRuns.id });
 
   try {
-    const { jobs: fetched, fetchedCount, skippedCount } = await adapter.fetchJobs();
+    const { jobs: fetched, fetchedCount, skippedCount, windowStart } = await adapter.fetchJobs();
 
     let saved = 0;
     for (const job of fetched) {
@@ -93,6 +94,31 @@ async function runAdapter(adapter: SourceAdapter, force: boolean) {
       saved++;
     }
 
+    // Size of the last good run, so expiry can spot a suspiciously small run.
+    const [previous] = await db
+      .select({ n: ingestionRuns.jobsFetched })
+      .from(ingestionRuns)
+      .where(and(eq(ingestionRuns.source, adapter.name), eq(ingestionRuns.status, "success")))
+      .orderBy(desc(ingestionRuns.startedAt))
+      .limit(1);
+
+    // Safe expiry runs ONLY here, after a successful fetch. A failed fetch never reaches this line.
+    let expiryNote = "";
+    try {
+      const expiry = await applyExpiry({
+        source: adapter.name,
+        runId: run.id,
+        windowStart,
+        fetchedCount,
+        previousFetchedCount: previous ? previous.n : null,
+      });
+      expiryNote = expiry.skippedReason
+        ? `expiry skipped (${expiry.skippedReason})`
+        : `missed +1: ${expiry.missed}, expired: ${expiry.expired}`;
+    } catch (err) {
+      expiryNote = `expiry error: ${err instanceof Error ? err.message : String(err)}`;
+    }
+
     await db
       .update(ingestionRuns)
       .set({
@@ -105,11 +131,8 @@ async function runAdapter(adapter: SourceAdapter, force: boolean) {
       .where(eq(ingestionRuns.id, run.id));
 
     console.log(
-      `[${adapter.name}] success: fetched ${fetchedCount}, saved ${saved}, skipped ${skippedCount}`,
+      `[${adapter.name}] success: fetched ${fetchedCount}, saved ${saved}, skipped ${skippedCount} | ${expiryNote}`,
     );
-
-    // TODO (Phase 6): after a SUCCESSFUL run, add +1 to missed_runs for active jobs of this
-    // source that were not in this result, and expire at 3. Never do this when the run failed.
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     // Failed fetch: log it and change NOTHING in the jobs table.

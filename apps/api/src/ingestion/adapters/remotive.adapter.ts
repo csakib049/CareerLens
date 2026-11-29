@@ -2,6 +2,7 @@ import { z } from "zod";
 import { env } from "../../config";
 import type { FetchResult, NormalizedJob, SourceAdapter } from "../types";
 import { getDomain, makeDedupeHash, stripHtml } from "../normalize";
+import { isTechJob } from "../techFilter";
 
 /**
  * SAFE MODE rules for Remotive (see docs/sources.md):
@@ -73,6 +74,7 @@ export const remotiveAdapter: SourceAdapter = {
 
     const jobs: NormalizedJob[] = [];
     let skippedCount = 0;
+    let windowStart: Date | null = null; // oldest posted date in the whole feed
 
     for (const raw of body.jobs) {
       const parsed = remotiveJobSchema.safeParse(raw);
@@ -81,7 +83,17 @@ export const remotiveAdapter: SourceAdapter = {
         continue;
       }
       const j = parsed.data;
-      const postedAt = j.publication_date ? new Date(j.publication_date) : null;
+
+      const date = j.publication_date ? new Date(j.publication_date) : null;
+      const postedAt = date && !Number.isNaN(date.getTime()) ? date : null;
+
+      // Track the window BEFORE the tech filter, so the filter can never shrink it.
+      if (postedAt && (windowStart === null || postedAt < windowStart)) windowStart = postedAt;
+
+      if (!isTechJob(j.title)) {
+        skippedCount++;
+        continue;
+      }
 
       jobs.push({
         source: "remotive",
@@ -94,11 +106,11 @@ export const remotiveAdapter: SourceAdapter = {
         jobType: mapJobType(j.job_type),
         applyUrl: j.url, // Remotive's own job page = our required link back
         applyDomain: getDomain(j.url),
-        postedAt: postedAt && !Number.isNaN(postedAt.getTime()) ? postedAt : null,
+        postedAt,
         dedupeHash: makeDedupeHash(j.company_name, j.title, j.candidate_required_location),
       });
     }
 
-    return { jobs, fetchedCount: body.jobs.length, skippedCount };
+    return { jobs, fetchedCount: body.jobs.length, skippedCount, windowStart };
   },
 };
