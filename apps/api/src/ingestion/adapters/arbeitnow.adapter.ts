@@ -6,12 +6,14 @@ import { isTechJob } from "../techFilter";
 
 /**
  * SAFE MODE for Arbeitnow:
- *  - ONE request per run (page 1 only). No looping through pages yet.
+ *  - At most MAX_PAGES requests per run (one page = about 300 jobs), with a pause between pages.
  *  - The runner waits 6 hours between runs (12 hours after a failure).
- *  - No retry on 403/429.
+ *  - No retry on 403/429. If ANY page is refused, the whole run stops and counts as failed.
  *  - We keep Arbeitnow's own job URL as the apply link (credit + link back).
  */
 const ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api";
+const MAX_PAGES = 3;
+const PAGE_DELAY_MS = 3000;
 
 const arbeitnowJobSchema = z.object({
   slug: z.string().min(1),
@@ -28,6 +30,7 @@ const arbeitnowJobSchema = z.object({
 
 const responseSchema = z.object({
   data: z.array(z.unknown()),
+  links: z.object({ next: z.string().nullable().optional() }).optional(),
 });
 
 function mapJobType(types: string[]): NormalizedJob["jobType"] {
@@ -44,68 +47,89 @@ function userAgent(): string {
   return `CareerLens/0.1 (portfolio project${contact})`;
 }
 
-export const arbeitnowAdapter: SourceAdapter = {
-  name: "arbeitnow",
-  minIntervalMinutes: 6 * 60,
-  failureCooldownMinutes: 12 * 60,
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  async fetchJobs(): Promise<FetchResult> {
-    const res = await fetch(ARBEITNOW_URL, {
-      headers: { "User-Agent": userAgent(), Accept: "application/json" },
-      signal: AbortSignal.timeout(20_000),
-    });
+async function fetchPage(page: number) {
+  const res = await fetch(`${ARBEITNOW_URL}?page=${page}`, {
+    headers: { "User-Agent": userAgent(), Accept: "application/json" },
+    signal: AbortSignal.timeout(20_000),
+  });
 
-    if (res.status === 429 || res.status === 403) {
-      throw new Error(
-        `Arbeitnow returned HTTP ${res.status} (rate limited or blocked). Stopping. Wait several hours before trying again.`,
-      );
-    }
-    if (!res.ok) {
-      throw new Error(`Arbeitnow responded with HTTP ${res.status}`);
-    }
+  if (res.status === 429 || res.status === 403) {
+    throw new Error(
+      `Arbeitnow returned HTTP ${res.status} (rate limited or blocked). Stopping. Wait several hours before trying again.`,
+    );
+  }
+  if (!res.ok) {
+    throw new Error(`Arbeitnow responded with HTTP ${res.status}`);
+  }
+  return responseSchema.parse(await res.json());
+}
 
-    const body = responseSchema.parse(await res.json());
+// A factory so tests can use small numbers. The app uses the default adapter below.
+export function createArbeitnowAdapter(options: { maxPages?: number; pageDelayMs?: number } = {}): SourceAdapter {
+  const maxPages = options.maxPages ?? MAX_PAGES;
+  const pageDelayMs = options.pageDelayMs ?? PAGE_DELAY_MS;
 
-    const jobs: NormalizedJob[] = [];
-    let skippedCount = 0; // invalid jobs + non-tech jobs
-    let windowStart: Date | null = null; // oldest posted date in the whole feed
+  return {
+    name: "arbeitnow",
+    minIntervalMinutes: 6 * 60,
+    failureCooldownMinutes: 12 * 60,
 
-    for (const raw of body.data) {
-      const parsed = arbeitnowJobSchema.safeParse(raw);
-      if (!parsed.success) {
-        skippedCount++;
-        continue;
-      }
-      const j = parsed.data;
-
-      const postedAt = j.created_at ? new Date(j.created_at * 1000) : null;
-
-      // Track the window BEFORE the tech filter, so the filter can never shrink it.
-      if (postedAt && (windowStart === null || postedAt < windowStart)) windowStart = postedAt;
-
-      if (!isTechJob(j.title, j.tags)) {
-        skippedCount++;
-        continue;
+    async fetchJobs(): Promise<FetchResult> {
+      // 1) Collect raw items from up to maxPages pages.
+      const rawItems: unknown[] = [];
+      for (let page = 1; page <= maxPages; page++) {
+        if (page > 1) await sleep(pageDelayMs); // be polite
+        const body = await fetchPage(page);
+        rawItems.push(...body.data);
+        if (body.data.length === 0 || !body.links?.next) break; // no more pages
       }
 
-      const location = j.location.trim() || (j.remote ? "Remote" : "");
+      // 2) Validate, find the feed window, filter, and convert.
+      const jobs: NormalizedJob[] = [];
+      let skippedCount = 0; // invalid jobs + non-tech jobs
+      let windowStart: Date | null = null; // oldest posted date in the whole feed
 
-      jobs.push({
-        source: "arbeitnow",
-        sourceJobId: j.slug,
-        title: j.title.trim(),
-        company: j.company_name.trim(),
-        description: stripHtml(j.description),
-        location,
-        isRemote: j.remote,
-        jobType: mapJobType(j.job_types),
-        applyUrl: j.url, // Arbeitnow's own page = our link back
-        applyDomain: getDomain(j.url),
-        postedAt,
-        dedupeHash: makeDedupeHash(j.company_name, j.title, location),
-      });
-    }
+      for (const raw of rawItems) {
+        const parsed = arbeitnowJobSchema.safeParse(raw);
+        if (!parsed.success) {
+          skippedCount++;
+          continue;
+        }
+        const j = parsed.data;
 
-    return { jobs, fetchedCount: body.data.length, skippedCount, windowStart };
-  },
-};
+        const postedAt = j.created_at ? new Date(j.created_at * 1000) : null;
+
+        // Track the window BEFORE the tech filter, so the filter can never shrink it.
+        if (postedAt && (windowStart === null || postedAt < windowStart)) windowStart = postedAt;
+
+        if (!isTechJob(j.title, j.tags)) {
+          skippedCount++;
+          continue;
+        }
+
+        const location = j.location.trim() || (j.remote ? "Remote" : "");
+
+        jobs.push({
+          source: "arbeitnow",
+          sourceJobId: j.slug,
+          title: j.title.trim(),
+          company: j.company_name.trim(),
+          description: stripHtml(j.description),
+          location,
+          isRemote: j.remote,
+          jobType: mapJobType(j.job_types),
+          applyUrl: j.url, // Arbeitnow's own page = our link back
+          applyDomain: getDomain(j.url),
+          postedAt,
+          dedupeHash: makeDedupeHash(j.company_name, j.title, location),
+        });
+      }
+
+      return { jobs, fetchedCount: rawItems.length, skippedCount, windowStart };
+    },
+  };
+}
+
+export const arbeitnowAdapter: SourceAdapter = createArbeitnowAdapter();

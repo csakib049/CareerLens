@@ -32,3 +32,7 @@ Checked on 2026-11-27 using Remotive's public API README on GitHub (remotive-com
 - Endpoint (reported): https://www.arbeitnow.com/api/job-board-api
 - Their API notice says: free public API, please do not abuse it, and linking back is appreciated. By using it you agree to the terms on arbeitnow.com. Data is reported to update hourly.
 - (Confirm and fill in the checklist before adding this source.)
+
+
+- Our usage: up to 3 pages per run (about 300 jobs per page), 3 seconds apart, and at least 6 hours between runs. Their API says jobs update hourly and are ordered by created_at, and asks users not to abuse it and to link back.
+

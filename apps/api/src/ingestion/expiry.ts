@@ -4,6 +4,12 @@ import { db } from "../db/client";
 /** A job expires after this many SUCCESSFUL runs in a row where it should have been in the feed but was not. */
 export const MAX_MISSED_RUNS = 3;
 
+/**
+ * Feeds are not perfectly sorted (Arbeitnow had a few out-of-order jobs). So we only judge jobs
+ * posted at least this long AFTER the oldest job in the feed. Jobs near the edge are left alone.
+ */
+const EDGE_MARGIN_MS = 24 * 60 * 60 * 1000;
+
 /** If a run returns fewer than half of what the last good run returned, we do not trust it. */
 const MIN_RATIO = 0.5;
 
@@ -23,7 +29,7 @@ export interface ExpiryResult {
 /**
  * Safe expiry (plan.md, Section 10, Step 9). Only call this after a SUCCESSFUL fetch.
  *
- * A job is judged ONLY if it was posted AFTER the oldest job in the feed (windowStart).
+ * A job is judged ONLY if it was posted well AFTER the oldest job in the feed (windowStart + margin).
  * Such a job must be in the feed if it is still open. Older jobs may simply have slid off
  * the end of the list, so we leave them alone.
  */
@@ -45,6 +51,8 @@ export async function applyExpiry(args: {
     };
   }
 
+  const judgeAfter = new Date(args.windowStart.getTime() + EDGE_MARGIN_MS);
+
   // +1 missed run for jobs that should have been in this feed but were not.
   // "Seen in this run" = last_seen_at was updated after this run started.
   const missed = await db.execute(sql`
@@ -53,7 +61,7 @@ export async function applyExpiry(args: {
     WHERE source = ${args.source}
       AND status = 'active'
       AND posted_at IS NOT NULL
-      AND posted_at > ${args.windowStart}
+      AND posted_at > ${judgeAfter}
       AND last_seen_at < (SELECT started_at FROM ingestion_runs WHERE id = ${args.runId})
   `);
 
