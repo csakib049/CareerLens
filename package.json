@@ -1,6 +1,8 @@
 {
-  "devDependencies": {
-    "vitest": "^5.1.2",
+  "scripts": {
     "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
   }
 }
