@@ -12,6 +12,7 @@ export interface Job {
   skills: string[];
   applyUrl: string;
   source: string;
+  alternativeSources: { source: string; applyUrl: string }[];
   postedAt: string | null;
   score: number;
 }

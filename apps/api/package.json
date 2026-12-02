@@ -11,7 +11,8 @@
     "ingest": "tsx src/ingestion/runIngestion.ts",
     "reprocess": "tsx src/ingestion/reprocess.ts",
     "test": "vitest run",
-    "dev": "tsx watch src/server.ts"
+    "dev": "tsx watch src/server.ts",
+    "dedupe": "tsx src/ingestion/dedupeCli.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",

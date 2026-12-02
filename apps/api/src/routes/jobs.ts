@@ -74,13 +74,13 @@ jobsRouter.get("/jobs/:id", async (req, res, next) => {
 jobsRouter.get("/filters", async (_req, res, next) => {
   try {
     const levels = await db.execute(
-      sql`SELECT experience_level AS value, count(*)::int AS count FROM jobs WHERE status='active' GROUP BY 1 ORDER BY 2 DESC`,
+      sql`SELECT experience_level AS value, count(*)::int AS count FROM jobs WHERE status='active' AND duplicate_of IS NULL GROUP BY 1 ORDER BY 2 DESC`,
     );
     const types = await db.execute(
-      sql`SELECT job_type AS value, count(*)::int AS count FROM jobs WHERE status='active' GROUP BY 1 ORDER BY 2 DESC`,
+      sql`SELECT job_type AS value, count(*)::int AS count FROM jobs WHERE status='active' AND duplicate_of IS NULL GROUP BY 1 ORDER BY 2 DESC`,
     );
     const skills = await db.execute(
-      sql`SELECT s AS value, count(*)::int AS count FROM jobs, unnest(skills) s WHERE status='active' GROUP BY 1 ORDER BY 2 DESC LIMIT 30`,
+      sql`SELECT s AS value, count(*)::int AS count FROM jobs, unnest(skills) s WHERE status='active' AND duplicate_of IS NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 30`,
     );
     res.json({ levels: levels.rows, jobTypes: types.rows, skills: skills.rows });
   } catch (err) {

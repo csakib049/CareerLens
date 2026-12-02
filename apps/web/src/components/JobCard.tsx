@@ -1,6 +1,6 @@
 import type { Job } from "../lib/api";
 import { Link } from "react-router";
-import { capitalize, timeAgo } from "../lib/format";
+import { capitalize, otherSources, timeAgo } from "../lib/format";
 
 // Only show a level badge when we are reasonably sure (plan.md, Section 13).
 function showLevelBadge(job: Job): boolean {
@@ -12,6 +12,7 @@ function Badge({ text, color }: { text: string; color: string }) {
 }
 
 export default function JobCard({ job }: { job: Job }) {
+  const others = otherSources(job.source, job.alternativeSources);
   const levelColor =
     job.experienceLevel === "senior" || job.experienceLevel === "mid"
       ? "bg-slate-100 text-slate-700"
@@ -69,6 +70,7 @@ export default function JobCard({ job }: { job: Job }) {
 
       <p className="mt-3 text-sm text-slate-500">
         {timeAgo(job.postedAt)} · via {capitalize(job.source)}
+        {others.length > 0 && ` · also on ${others.map((o) => capitalize(o.source)).join(", ")}`}
       </p>
     </article>
   );

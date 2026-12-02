@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fetchJob } from "../lib/api";
-import { capitalize, timeAgo } from "../lib/format";
+import { capitalize, otherSources, timeAgo } from "../lib/format";
 
 function Badge({ text, color }: { text: string; color: string }) {
   return <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${color}`}>{text}</span>;
@@ -105,6 +105,24 @@ export default function JobDetails() {
           </div>
 
           <h2 className="mt-8 text-lg font-semibold">Job description</h2>
+          {otherSources(job.source, job.alternativeSources).length > 0 && (
+            <p className="mt-3 text-sm text-slate-600">
+              Also listed on:{" "}
+              {otherSources(job.source, job.alternativeSources).map((o, i) => (
+                <span key={o.source}>
+                  {i > 0 && ", "}
+                  <a
+                    href={o.applyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-indigo-700 hover:underline"
+                  >
+                    {capitalize(o.source)}
+                  </a>
+                </span>
+              ))}
+            </p>
+          )}
           {/* Plain text only. whitespace-pre-line keeps the line breaks. React escapes the text, so it is safe. */}
           <div className="mt-2 whitespace-pre-line leading-relaxed text-slate-700">
             {job.description || "No description available. Open the original posting for details."}

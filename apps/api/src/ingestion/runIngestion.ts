@@ -8,6 +8,7 @@ import { detectLevel } from "./detectLevel";
 import { detectRemote } from "./detectRemote";
 import { extractSkills } from "./extractSkills";
 import { applyExpiry } from "./expiry";
+import { applyDedupe } from "./applyDedupe";
 
 const adapters: SourceAdapter[] = [remotiveAdapter, arbeitnowAdapter];
 
@@ -149,6 +150,15 @@ async function main() {
   for (const adapter of adapters) {
     await runAdapter(adapter, force);
   }
+
+  // After all sources are saved, hide duplicates. A failure here must not break the run.
+  try {
+    const d = await applyDedupe();
+    console.log(`[dedupe] ${d.hidden} duplicate jobs hidden in ${d.groups} groups (${d.changed} rows updated)`);
+  } catch (err) {
+    console.error(`[dedupe] FAILED: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
   await pool.end();
 }
 

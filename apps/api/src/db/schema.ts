@@ -58,6 +58,8 @@ export const jobs = pgTable(
     // active | expired
     status: text("status").notNull().default("active"),
     dedupeHash: text("dedupe_hash").notNull(),
+    // If this job is a copy of another job, this points to the main copy. Search hides such jobs.
+    duplicateOf: uuid("duplicate_of"),
   },
   (t) => [
     uniqueIndex("jobs_source_unique").on(t.source, t.sourceJobId),
@@ -66,6 +68,7 @@ export const jobs = pgTable(
     index("jobs_posted_at_idx").on(t.postedAt),
     index("jobs_status_idx").on(t.status),
     index("jobs_dedupe_hash_idx").on(t.dedupeHash),
+    index("jobs_duplicate_of_idx").on(t.duplicateOf),
   ],
 );
 

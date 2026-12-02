@@ -61,13 +61,14 @@ export interface JobSummary {
   skills: string[];
   applyUrl: string;
   source: string;
+  alternativeSources: { source: string; applyUrl: string }[];
   postedAt: string | null;
   score: number;
 }
 
 export async function searchJobs(p: SearchParams) {
   // ---- WHERE conditions ----
-  const where: SQL[] = [sql`status = 'active'`];
+  const where: SQL[] = [sql`status = 'active'`, sql`duplicate_of IS NULL`];
 
   if (p.q) where.push(sql`search_vector @@ websearch_to_tsquery('english', ${p.q})`);
   if (p.levels.length) where.push(sql`experience_level IN (${list(p.levels)})`);
@@ -99,7 +100,7 @@ export async function searchJobs(p: SearchParams) {
 
   const rowsResult = await db.execute(sql`
     SELECT id, title, company, location, is_remote, remote_scope, experience_level,
-           level_confidence, job_type, skills, apply_url, source, posted_at,
+                      level_confidence, job_type, skills, apply_url, source, alternative_sources, posted_at,
            ${scoreSql} AS score
     FROM jobs
     WHERE ${whereSql}
@@ -120,6 +121,7 @@ export async function searchJobs(p: SearchParams) {
     skills: r.skills,
     applyUrl: r.apply_url,
     source: r.source,
+    alternativeSources: r.alternative_sources ?? [],
     postedAt: r.posted_at ? new Date(r.posted_at).toISOString() : null,
     score: Number(Number(r.score).toFixed(3)),
   }));
