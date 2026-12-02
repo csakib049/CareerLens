@@ -1,50 +1,150 @@
 # CareerLens
 
-A small search engine for junior, intern, and remote tech jobs. See `plan.md` for the full plan.
+**See opportunities. Discover your next career.**
 
-## Requirements
+CareerLens is a small search engine for **tech jobs and internships**, built for students, fresh graduates and junior developers. It collects jobs from public sources, cleans and organizes them, and puts **beginner-friendly roles first**.
 
-- Node.js 20+
-- Docker (for PostgreSQL)
+> Status: work in progress (portfolio project).
 
-## Setup
+## Why CareerLens
+
+Most job sites show far more senior roles than beginner ones. CareerLens tries to answer one question well: *"Which of these jobs can I actually apply for?"*
+
+- **Junior-first ranking:** interns, entry-level and junior roles rank higher.
+- **Honest labels:** a level badge is shown only when we are confident. Remote jobs are marked *worldwide*, *region limited* or *unknown*, because "remote" does not always mean "open to everyone".
+- **No duplicates:** the same job from two sources shows once, with links to both.
+- **Fresh results:** closed jobs are removed safely (see "How it works").
+
+## Features
+
+- Keyword search with PostgreSQL full-text search
+- Filters: experience level, remote, worldwide-only, job type, location, skills
+- Sort by best match or newest
+- Job details page with a link to the original posting
+- Automatic job collection every 6 hours
+- Shareable search URLs
+
+## How it works
+
+```
+Public job APIs  ->  Ingestion  ->  Cleaning & detection  ->  PostgreSQL  ->  Search API  ->  React website
+```
+
+1. **Ingestion:** adapters fetch jobs from each source (one adapter file per source).
+2. **Detection:** simple, tested rules find the experience level (with a confidence value), remote scope and skills.
+3. **Duplicates:** same company + very similar title + compatible location are merged. Junior/senior versions of a role are never merged. When unsure, both jobs are kept.
+4. **Safe expiry:** a job is marked expired only after it is missing from 3 successful fetches in a row, and only if it should have appeared in the feed. A failed fetch never expires anything.
+5. **Search:** `score = text relevance + level boost (x confidence) + freshness boost`. Old jobs are not hidden, they only rank lower.
+
+## Tech stack
+
+| Part | Technology |
+|------|------------|
+| Frontend | React, TypeScript, Vite, Tailwind CSS, React Query, React Router |
+| Backend | Node.js, Express, TypeScript, Zod |
+| Database | PostgreSQL, Drizzle ORM |
+| Search | PostgreSQL full-text search |
+| Scheduling | node-cron |
+| Tests | Vitest |
+| Local database | Docker |
+
+## Getting started
+
+**You need:** Node.js 20 or newer, and Docker Desktop.
 
 ```bash
-# 1. Start PostgreSQL
+# 1. Start the database (from the project root)
 docker compose up -d
 
-# 2. Install packages
+# 2. Set up the backend
 cd apps/api
 npm install
-
-# 3. Create your .env file
-cp .env.example .env
-
-# 4. Create the tables
+cp .env.example .env        # Windows: copy .env.example .env
 npm run db:migrate
 
-# 5. Fetch the first jobs (Phase 1 goal: 100+ jobs)
+# 3. Fetch the first jobs
 npm run ingest
+
+# 4. Start the backend (port 3000)
+npm run dev
 ```
 
-## Check your data
+In a second terminal:
 
 ```bash
-npm run db:studio        # opens a web page to browse the tables
+# 5. Start the website (port 5173)
+cd apps/web
+npm install
+npm run dev
 ```
 
-Or with psql:
+Open http://localhost:5173
+
+## Environment variables (`apps/api/.env`)
+
+| Name | Meaning | Default |
+|------|---------|---------|
+| `DATABASE_URL` | PostgreSQL connection string | none (required) |
+| `CONTACT_EMAIL` | Your email, sent in the User-Agent so sources can contact you | empty |
+| `PORT` | API port | `3000` |
+| `CORS_ORIGIN` | Website address allowed to call the API | `http://localhost:5173` |
+| `ENABLE_SCHEDULER` | `true` = fetch jobs automatically | `false` |
+| `INGEST_CRON` | When to fetch (cron format) | `0 */6 * * *` |
+
+## Scripts (`apps/api`)
+
+| Command | What it does |
+|---------|--------------|
+| `npm run dev` | Start the API with auto-reload |
+| `npm start` | Start the API (for hosting) |
+| `npm run ingest` | Fetch jobs from all sources once (safe mode applies) |
+| `npm run reprocess` | Re-run level/remote/skill detection on saved jobs (no network) |
+| `npm run dedupe` | Recompute duplicates |
+| `npm run db:generate` / `db:migrate` | Create / apply database migrations |
+| `npm test` | Run the tests |
+| `npm run typecheck` | Check TypeScript |
+
+## Project structure
+
+```
+careerlens/
+  docker-compose.yml
+  plan.md
+  docs/                 sources and decisions
+  apps/
+    api/                Express API + ingestion + scheduler
+      src/ingestion/    adapters, detection, dedupe, expiry, scheduler
+      src/services/     search
+      src/routes/       API routes
+      src/db/           schema and migrations
+    web/                React website
+```
+
+## Data sources and credit
+
+Jobs come from public APIs. Every job links back to its original posting, and the source is always shown.
+
+- [Remotive](https://remotive.com): remote jobs. Their terms ask for a link back, and forbid republishing their jobs on other job sites and using them to collect sign-ups.
+- [Arbeitnow](https://www.arbeitnow.com): jobs in Europe, with remote options. Free public API, please do not abuse it.
+
+**Safe fetching:** one run at most every 6 hours per source, pauses between pages, and no retry when a source answers 403 or 429. Details are in `docs/sources.md`.
+
+## Testing
 
 ```bash
-docker exec -it careerlens-db psql -U careerlens -c "SELECT count(*) FROM jobs;"
-docker exec -it careerlens-db psql -U careerlens -c "SELECT source, status, jobs_fetched, jobs_saved, error FROM ingestion_runs ORDER BY started_at DESC LIMIT 5;"
+cd apps/api
+npm test
 ```
 
-## Before you run ingestion
+The tests cover level detection, remote scope, skill extraction, the tech filter, duplicates, expiry rules, the adapters and the scheduler.
 
-Open `docs/sources.md` and read Remotive's current terms and API docs. Fill in the checklist first.
-Do not run ingestion more often than the source allows.
+## Roadmap
 
-## Current phase
+- Deployment
+- More sources (Greenhouse and Lever company boards)
+- Saved jobs and accounts (search and listings stay public)
+- Email or Telegram alerts
 
-Phase 0 and Phase 1 of `plan.md`: database, first adapter (Remotive), saving jobs.
+## Disclaimer
+
+CareerLens collects listings from other websites. Always check the original posting and your eligibility before applying.

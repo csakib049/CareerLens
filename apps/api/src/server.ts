@@ -2,6 +2,8 @@ import express from "express";
 import cors from "cors";
 import { env } from "./config";
 import { jobsRouter } from "./routes/jobs";
+import { runAll } from "./ingestion/runAll";
+import { startScheduler } from "./ingestion/scheduler";
 
 const app = express();
 
@@ -27,4 +29,10 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 
 app.listen(env.PORT, () => {
   console.log(`CareerLens API running on http://localhost:${env.PORT}`);
+
+  if (env.ENABLE_SCHEDULER === "true") {
+    startScheduler({ cronExpression: env.INGEST_CRON, task: () => runAll() });
+  } else {
+    console.log("[scheduler] OFF (set ENABLE_SCHEDULER=true to fetch jobs automatically)");
+  }
 });
