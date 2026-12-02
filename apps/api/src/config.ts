@@ -8,6 +8,10 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   // The website address that is allowed to call this API (our React app).
   CORS_ORIGIN: z.string().default("http://localhost:5173"),
+  // "production" on the hosting service.
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  // Max API requests per minute per visitor (IP address).
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(120),
   // "true" = the server fetches new jobs by itself. Keep it "false" while developing.
   ENABLE_SCHEDULER: z.enum(["true", "false"]).default("false"),
   // When to fetch, in cron format. Default: every 6 hours at minute 0.
