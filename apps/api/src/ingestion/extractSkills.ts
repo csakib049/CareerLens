@@ -42,7 +42,7 @@ const SKILLS: Skill[] = [
   { name: "tailwind", pattern: whole(String.raw`tailwind(?:css)?`) },
 
   // Backend
-  { name: "node.js", pattern: whole(String.raw`node(?:\.js|js)?`) },
+  { name: "node.js", pattern: whole(String.raw`node\.?js`) },
   { name: "express", pattern: whole(String.raw`express\.?js`) },
   { name: "nestjs", pattern: whole(String.raw`nest\.?js`) },
   { name: "django", pattern: whole(String.raw`django`) },

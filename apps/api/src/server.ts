@@ -75,7 +75,12 @@ app.listen(env.PORT, () => {
   console.log(existsSync(indexHtml) ? "[web] serving the built website" : "[web] no built website found (run it separately in development)");
 
   if (env.ENABLE_SCHEDULER === "true") {
-    startScheduler({ cronExpression: env.INGEST_CRON, task: () => runAll() });
+    startScheduler({
+      cronExpression: env.INGEST_CRON,
+      task: async () => {
+        await runAll();
+      },
+    });
   } else {
     console.log("[scheduler] OFF (set ENABLE_SCHEDULER=true to fetch jobs automatically)");
   }

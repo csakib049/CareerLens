@@ -12,6 +12,8 @@ const RESTRICTION_PATTERNS: RegExp[] = [
   /\b(us|u\.s\.|usa|uk|eu|canada|europe|european|emea|apac|latam|north america)[- ]only\b/i,
   /\b(european|us|uk|eu|north american) time ?zones?\b/i,
   /\btime ?zones?\b[^.\n]{0,40}\b(overlap|between|within)\b/i,
+  /\b(?:remote|hybrid)(?:\s+or\s+(?:remote|hybrid))?\s+(?:working\s+)?setup\b[^.\n]{0,80}\b(?:in|across|within)\b/i,
+  /\bdach\b/i,
   /\bmust (?:be )?(?:located|based|reside|live)\b/i,
   /\b(?:need|required) to (?:be )?(?:located|based|reside|live)\b/i,
   /\bbased in the (?:us|usa|united states|uk|eu|european union)\b/i,
@@ -22,14 +24,15 @@ const RESTRICTION_PATTERNS: RegExp[] = [
 // "anywhere in Germany" / "anywhere within the EU" is a LIMIT, not worldwide.
 // Only "anywhere in the world" is allowed after the word "in".
 const NOT_LIMITED = String.raw`(?!\s+(?:in|within|across|inside|throughout)\s+(?!the world\b))`;
+const NOT_TEMPORARY = String.raw`(?![^.\n]{0,40}\bfor\s+\d+\s+(?:days?|weeks?|months?)\b)`;
 
 // Text that clearly says anyone in the world can apply.
 const WORLDWIDE_PATTERNS: RegExp[] = [
-  new RegExp(String.raw`\bwork(?:ing)? from anywhere\b${NOT_LIMITED}`, "i"),
+  new RegExp(String.raw`\bwork(?:ing)? from anywhere\b${NOT_TEMPORARY}${NOT_LIMITED}`, "i"),
   /\banywhere in the world\b/i,
   /\b(?:worldwide|global(?:ly)?) remote\b/i,
   new RegExp(
-    String.raw`\b(?:remote|hiring|candidates?|apply)\b[^.\n]{0,40}\b(?:worldwide|globally|anywhere)\b${NOT_LIMITED}`,
+    String.raw`\b(?:hiring|recruiting|candidates?|applicants?|apply)\b[^.\n]{0,40}\b(?:worldwide|globally|anywhere)\b${NOT_LIMITED}`,
     "i",
   ),
 ];

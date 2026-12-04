@@ -8,9 +8,12 @@ export interface LevelResult {
 
 // Words in the TITLE (the most reliable place).
 const MID_RE = /\b(mid[- ]level|mid[- ]senior|intermediate)\b/i;
-const SENIOR_RE = /\b(senior|sr|lead|principal|staff|architect|head of|manager|director|vp)\b/i;
+const SENIOR_RE = /\b(senior|sr|lead|principal|staff|architect|head of|director|vp)\b/i;
 const INTERN_RE =
   /\b(intern|internship|trainee|apprentice|apprenticeship|co-?op|praktikum|praktikant(?:in)?|werkstudent(?:in)?|working student|ausbildung)\b/i;
+// In Dutch and French job titles, "stage" means an internship. Require a tech role word to
+// avoid treating unrelated stage jobs (for example, event stage crew) as internships.
+const TECH_STAGE_RE = /\bstage\s+(?:front[- ]?end|back[- ]?end|software|web|data|developer|engineer)\b/i;
 const ENTRY_RE = /\b(entry[- ]level|graduate|fresher|new grad|berufseinsteiger)\b/i;
 const JUNIOR_RE = /\b(junior|jr)\b/i;
 
@@ -40,7 +43,7 @@ export function detectLevel(title: string, description: string): LevelResult {
   // 1) Look at the TITLE first. Order matters: senior wins over junior if both appear.
   let titleLevel: Level = "unknown";
   if (SENIOR_RE.test(titleNoMid)) titleLevel = "senior";
-  else if (INTERN_RE.test(title)) titleLevel = "intern";
+  else if (INTERN_RE.test(title) || TECH_STAGE_RE.test(title)) titleLevel = "intern";
   else if (ENTRY_RE.test(title)) titleLevel = "entry";
   else if (JUNIOR_RE.test(title)) titleLevel = "junior";
   else if (MID_RE.test(title)) titleLevel = "mid";

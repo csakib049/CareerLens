@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/client";
 import { jobs } from "../db/schema";
@@ -61,7 +61,12 @@ jobsRouter.get("/jobs/:id", async (req, res, next) => {
     const id = z.string().uuid().safeParse(req.params.id);
     if (!id.success) return res.status(400).json({ error: "Invalid job id" });
 
-    const [job] = await db.select().from(jobs).where(eq(jobs.id, id.data)).limit(1);
+    // Match search results: stale jobs and hidden duplicate copies are not public listings.
+    const [job] = await db
+      .select()
+      .from(jobs)
+      .where(and(eq(jobs.id, id.data), eq(jobs.status, "active"), isNull(jobs.duplicateOf)))
+      .limit(1);
     if (!job) return res.status(404).json({ error: "Job not found" });
 
     res.json({ data: job });

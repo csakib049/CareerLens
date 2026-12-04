@@ -12,6 +12,17 @@ import { applyDedupe } from "./applyDedupe";
 
 const adapters: SourceAdapter[] = [remotiveAdapter, arbeitnowAdapter];
 
+export interface AdapterRunResult {
+  source: string;
+  status: "success" | "failed" | "skipped";
+  message?: string;
+}
+
+export interface RunAllResult {
+  sources: AdapterRunResult[];
+  dedupeFailed: boolean;
+}
+
 /**
  * Safe mode: decide if it is too soon to call this source again.
  * Every attempt counts, including failed ones, so we never hammer a source that is erroring.
@@ -37,22 +48,24 @@ async function tooSoon(adapter: SourceAdapter): Promise<string | null> {
   return null;
 }
 
-async function runAdapter(adapter: SourceAdapter, force: boolean) {
-  if (!force) {
-    const reason = await tooSoon(adapter);
-    if (reason) {
-      console.log(`[${adapter.name}] SKIPPED (safe mode): ${reason}. Use --force only if you must.`);
-      return;
-    }
-  } else {
-    console.warn(`[${adapter.name}] --force used: safe-mode timer ignored. Be careful.`);
-  }
-  const [run] = await db
-    .insert(ingestionRuns)
-    .values({ source: adapter.name })
-    .returning({ id: ingestionRuns.id });
-
+async function runAdapter(adapter: SourceAdapter, force: boolean): Promise<AdapterRunResult> {
+  let runId: string | undefined;
   try {
+    if (!force) {
+      const reason = await tooSoon(adapter);
+      if (reason) {
+        console.log(`[${adapter.name}] SKIPPED (safe mode): ${reason}. Use --force only if you must.`);
+        return { source: adapter.name, status: "skipped", message: reason };
+      }
+    } else {
+      console.warn(`[${adapter.name}] --force used: safe-mode timer ignored. Be careful.`);
+    }
+    const [run] = await db
+      .insert(ingestionRuns)
+      .values({ source: adapter.name })
+      .returning({ id: ingestionRuns.id });
+    runId = run.id;
+
     const { jobs: fetched, fetchedCount, skippedCount, windowStart } = await adapter.fetchJobs();
 
     let saved = 0;
@@ -133,14 +146,22 @@ async function runAdapter(adapter: SourceAdapter, force: boolean) {
     console.log(
       `[${adapter.name}] success: fetched ${fetchedCount}, saved ${saved}, skipped ${skippedCount} | ${expiryNote}`,
     );
+    return { source: adapter.name, status: "success" };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    // Failed fetch: log it and change NOTHING in the jobs table.
-    await db
-      .update(ingestionRuns)
-      .set({ status: "failed", finishedAt: sql`now()`, error: message })
-      .where(eq(ingestionRuns.id, run.id));
+    // A failed fetch does not expire jobs. Keep the run failure visible even if recording it fails.
+    if (runId) {
+      try {
+        await db
+          .update(ingestionRuns)
+          .set({ status: "failed", finishedAt: sql`now()`, error: message })
+          .where(eq(ingestionRuns.id, runId));
+      } catch (recordError) {
+        console.error(`[${adapter.name}] could not record failure: ${recordError instanceof Error ? recordError.message : String(recordError)}`);
+      }
+    }
     console.error(`[${adapter.name}] FAILED: ${message}`);
+    return { source: adapter.name, status: "failed", message };
   }
 }
 
@@ -149,16 +170,28 @@ async function runAdapter(adapter: SourceAdapter, force: boolean) {
  * Used by the command line (npm run ingest) AND by the scheduler.
  * It does NOT close the database connection, so the web server can keep using it.
  */
-export async function runAll(force = false): Promise<void> {
+export async function runAll(force = false): Promise<RunAllResult> {
+  const sources: AdapterRunResult[] = [];
   for (const adapter of adapters) {
-    await runAdapter(adapter, force);
+    sources.push(await runAdapter(adapter, force));
   }
 
   // After all sources are saved, hide duplicates. A failure here must not break the run.
+  let dedupeFailed = false;
   try {
     const d = await applyDedupe();
     console.log(`[dedupe] ${d.hidden} duplicate jobs hidden in ${d.groups} groups (${d.changed} rows updated)`);
   } catch (err) {
+    dedupeFailed = true;
     console.error(`[dedupe] FAILED: ${err instanceof Error ? err.message : String(err)}`);
   }
+
+  const succeeded = sources.filter((result) => result.status === "success").length;
+  const skipped = sources.filter((result) => result.status === "skipped").length;
+  const failed = sources.filter((result) => result.status === "failed").length;
+  const summary = `[ingestion] finished: ${succeeded} succeeded, ${skipped} skipped, ${failed} failed${dedupeFailed ? ", dedupe failed" : ""}`;
+  if (failed || dedupeFailed) console.error(summary);
+  else console.log(summary);
+
+  return { sources, dedupeFailed };
 }

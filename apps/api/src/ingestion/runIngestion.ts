@@ -5,7 +5,12 @@ import { runAll } from "./runAll";
 const force = process.argv.includes("--force");
 
 runAll(force)
-  .then(() => pool.end())
+  .then(async (result) => {
+    if (result.dedupeFailed || result.sources.some((source) => source.status === "failed")) {
+      process.exitCode = 1;
+    }
+    await pool.end();
+  })
   .catch(async (err) => {
     console.error(err);
     await pool.end();

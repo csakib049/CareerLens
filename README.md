@@ -88,6 +88,8 @@ Open http://localhost:5173
 | `CONTACT_EMAIL` | Your email, sent in the User-Agent so sources can contact you | empty |
 | `PORT` | API port | `3000` |
 | `CORS_ORIGIN` | Website address allowed to call the API | `http://localhost:5173` |
+| `NODE_ENV` | Set to `production` when hosted | `development` |
+| `RATE_LIMIT_PER_MINUTE` | API requests allowed per minute per visitor | `120` |
 | `ENABLE_SCHEDULER` | `true` = fetch jobs automatically | `false` |
 | `INGEST_CRON` | When to fetch (cron format) | `0 */6 * * *` |
 
@@ -97,7 +99,8 @@ Open http://localhost:5173
 |---------|--------------|
 | `npm run dev` | Start the API with auto-reload |
 | `npm start` | Start the API (for hosting) |
-| `npm run ingest` | Fetch jobs from all sources once (safe mode applies) |
+| `npm run ingest` | Fetch jobs from all sources once (safe mode applies); exits nonzero if a source or deduplication fails |
+| `npm run accuracy:sample` | Export a random CSV sample for manual accuracy review |
 | `npm run reprocess` | Re-run level/remote/skill detection on saved jobs (no network) |
 | `npm run dedupe` | Recompute duplicates |
 | `npm run db:generate` / `db:migrate` | Create / apply database migrations |
@@ -129,6 +132,8 @@ Jobs come from public APIs. Every job links back to its original posting, and th
 
 **Safe fetching:** one run at most every 6 hours per source, pauses between pages, and no retry when a source answers 403 or 429. Details are in `docs/sources.md`.
 
+Before a public launch, confirm with Arbeitnow that its API terms cover this public listing use; the terms require a link back but do not detail redistribution permission.
+
 ## Testing
 
 ```bash
@@ -144,6 +149,26 @@ The tests cover level detection, remote scope, skill extraction, the tech filter
 - More sources (Greenhouse and Lever company boards)
 - Saved jobs and accounts (search and listings stay public)
 - Email or Telegram alerts
+
+## Deployment
+
+CareerLens can run as one Node service that serves the built React website and the Express API, plus a hosted PostgreSQL database.
+
+1. Create a PostgreSQL database with your hosting provider and save its connection string as `DATABASE_URL`.
+2. Build the website and install the API dependencies from the repository root:
+
+   ```bash
+   cd apps/web && npm ci && npm run build
+   cd ../api && npm ci
+   ```
+
+3. Configure the API service with `NODE_ENV=production`, `DATABASE_URL`, `CORS_ORIGIN` set to the public site origin, and a provider-assigned `PORT`. Set `CONTACT_EMAIL` so source providers can reach you.
+4. Run database migrations as a release step from `apps/api` with `npm run db:migrate`, then start the service with `npm start`. The API serves `apps/web/dist` when that build exists.
+5. Enable `ENABLE_SCHEDULER=true` only on one running instance. If the web service has multiple replicas, keep its scheduler off and run ingestion from a single scheduled worker instead.
+
+Use the hosting provider's secret manager for database credentials. Do not deploy the local Docker Compose password as a production credential. Check `/api/health`, run an initial ingestion, and review its source attribution and job eligibility before sharing the public URL.
+
+For candidate data sources beyond the current two, see [the source shortlist](docs/source-candidates.md). Current provider rules are recorded in [Data Sources](docs/sources.md). Measure classifier accuracy using the [manual review workflow](docs/accuracy-review.md).
 
 ## Disclaimer
 
