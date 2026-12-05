@@ -24,8 +24,11 @@ export default function JobDetails() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8">
-      <button onClick={goBack} className="mb-4 text-sm font-medium text-indigo-700 hover:underline">
+    <div className="mx-auto max-w-3xl px-4 py-6 sm:py-8">
+      <button
+        onClick={goBack}
+        className="-ml-2 mb-4 inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 hover:underline"
+      >
         ← Back to results
       </button>
 
@@ -41,8 +44,8 @@ export default function JobDetails() {
       )}
 
       {job && (
-        <article className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h1 className="text-2xl font-bold leading-snug">{job.title}</h1>
+        <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+          <h1 className="text-xl font-bold leading-snug sm:text-2xl">{job.title}</h1>
           <p className="mt-1 text-lg text-slate-600">
             {job.company}
             {job.location ? ` · ${job.location}` : ""}
@@ -90,12 +93,12 @@ export default function JobDetails() {
             </div>
           )}
 
-          <div className="mt-6 flex flex-wrap items-center gap-3">
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <a
               href={job.applyUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white hover:bg-indigo-700"
+              className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white hover:bg-indigo-700 sm:min-h-0 sm:w-auto"
             >
               Apply on {capitalize(job.source)}
             </a>
@@ -105,8 +108,13 @@ export default function JobDetails() {
           </div>
 
           <h2 className="mt-8 text-lg font-semibold">Job description</h2>
+          {/* Plain text only. whitespace-pre-line keeps the line breaks. React escapes the text, so it is safe. */}
+          <div className="mt-2 whitespace-pre-line leading-relaxed text-slate-700">
+            {job.description || "No description available. Open the original posting for details."}
+          </div>
+
           {otherSources(job.source, job.alternativeSources).length > 0 && (
-            <p className="mt-3 text-sm text-slate-600">
+            <p className="mt-6 text-sm text-slate-600">
               Also listed on:{" "}
               {otherSources(job.source, job.alternativeSources).map((o, i) => (
                 <span key={o.source}>
@@ -123,10 +131,6 @@ export default function JobDetails() {
               ))}
             </p>
           )}
-          {/* Plain text only. whitespace-pre-line keeps the line breaks. React escapes the text, so it is safe. */}
-          <div className="mt-2 whitespace-pre-line leading-relaxed text-slate-700">
-            {job.description || "No description available. Open the original posting for details."}
-          </div>
 
           <p className="mt-8 border-t border-slate-200 pt-4 text-xs text-slate-500">
             CareerLens collects listings from other websites. Always check the original posting and your

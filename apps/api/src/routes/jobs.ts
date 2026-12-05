@@ -2,10 +2,57 @@ import { Router } from "express";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/client";
-import { jobs } from "../db/schema";
+import { jobs, type JobRow } from "../db/schema";
 import { searchJobs } from "../services/searchJobs";
 
 export const jobsRouter = Router();
+
+/** The public shape of a job details page. Internal bookkeeping stays on the server. */
+export interface PublicJobDetail {
+  id: string;
+  title: string;
+  company: string;
+  description: string;
+  location: string;
+  isRemote: boolean;
+  remoteScope: string;
+  experienceLevel: string;
+  levelConfidence: string;
+  jobType: string;
+  skills: string[];
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryCurrency: string | null;
+  applyUrl: string;
+  applyDomain: string;
+  alternativeSources: { source: string; applyUrl: string }[];
+  postedAt: Date | null;
+  source: string;
+}
+
+export function toPublicJob(job: JobRow): PublicJobDetail {
+  return {
+    id: job.id,
+    title: job.title,
+    company: job.company,
+    description: job.description,
+    location: job.location,
+    isRemote: job.isRemote,
+    remoteScope: job.remoteScope,
+    experienceLevel: job.experienceLevel,
+    levelConfidence: job.levelConfidence,
+    jobType: job.jobType,
+    skills: job.skills,
+    salaryMin: job.salaryMin,
+    salaryMax: job.salaryMax,
+    salaryCurrency: job.salaryCurrency,
+    applyUrl: job.applyUrl,
+    applyDomain: job.applyDomain,
+    alternativeSources: (job.alternativeSources ?? []) as { source: string; applyUrl: string }[],
+    postedAt: job.postedAt,
+    source: job.source,
+  };
+}
 
 const LEVELS = ["intern", "entry", "junior", "mid", "senior", "unknown"] as const;
 const JOB_TYPES = ["full-time", "part-time", "contract", "internship", "other"] as const;
@@ -69,7 +116,7 @@ jobsRouter.get("/jobs/:id", async (req, res, next) => {
       .limit(1);
     if (!job) return res.status(404).json({ error: "Job not found" });
 
-    res.json({ data: job });
+    res.json({ data: toPublicJob(job) });
   } catch (err) {
     next(err);
   }

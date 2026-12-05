@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 112" role="img" aria-labelledby="title desc">
+  <title id="title">CareerLens</title>
+  <desc id="desc">CareerLens logo: a focused lens framing an upward career path, paired with the CareerLens wordmark.</desc>
+  <defs>
+    <linearGradient id="cl-gradient" x1="12" y1="8" x2="88" y2="88" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7C3AED"/>
+      <stop offset="0.55" stop-color="#5B4BEE"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="cl-word-gradient" x1="345" y1="28" x2="445" y2="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7045E8"/>
+      <stop offset="1" stop-color="#3B63E8"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Lens / focus mark -->
+  <g transform="translate(10 8)">
+    <path d="M67 11.5A39 39 0 1 0 78.5 67" fill="none" stroke="url(#cl-gradient)" stroke-width="11" stroke-linecap="round"/>
+    <path d="M73 73 94 94" fill="none" stroke="url(#cl-gradient)" stroke-width="11" stroke-linecap="round"/>
+    <!-- Rising path: progress and direction -->
+    <path d="M28 63 43 48 54 57 72 35" fill="none" stroke="#5B4BEE" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M58 35H72V49" fill="none" stroke="#5B4BEE" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="28" cy="63" r="4" fill="#7C3AED"/>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="126" y="72" font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="49" font-weight="750" letter-spacing="-2.2" fill="#172033">Career</text>
+  <text x="290" y="72" font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+        font-size="49" font-weight="750" letter-spacing="-2.2" fill="url(#cl-word-gradient)">Lens</text>
+</svg>

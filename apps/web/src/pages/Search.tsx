@@ -25,11 +25,11 @@ export default function Search() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
       {/* key= resets the input when the URL's q changes */}
       <SearchBar key={q} initialValue={q} />
 
-      <div className="mt-6 grid gap-6 md:grid-cols-[16rem_1fr]">
+      <div className="mt-4 grid gap-4 sm:mt-6 sm:gap-6 md:grid-cols-[16rem_1fr]">
         <FilterSidebar />
 
         <div>
@@ -49,7 +49,7 @@ export default function Search() {
 
           {data && (
             <>
-              <p className="mb-4 text-sm text-slate-600">
+              <p className="mb-4 text-sm text-slate-600" aria-live="polite">
                 {data.pagination.total} {data.pagination.total === 1 ? "job" : "jobs"} found
                 {isFetching ? " · updating…" : ""}
               </p>
@@ -67,24 +67,29 @@ export default function Search() {
               )}
 
               {data.pagination.totalPages > 1 && (
-                <div className="mt-8 flex items-center justify-between">
-                  <button
-                    disabled={page <= 1}
-                    onClick={() => goToPage(page - 1)}
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 disabled:opacity-40"
-                  >
-                    Previous
-                  </button>
-                  <span className="text-sm text-slate-600">
+                <div className="mt-6 sm:mt-8">
+                  <p className="mb-2 text-center text-sm text-slate-600 sm:hidden">
                     Page {data.pagination.page} of {data.pagination.totalPages}
-                  </span>
-                  <button
-                    disabled={page >= data.pagination.totalPages}
-                    onClick={() => goToPage(page + 1)}
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 disabled:opacity-40"
-                  >
-                    Next
-                  </button>
+                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      disabled={page <= 1}
+                      onClick={() => goToPage(page - 1)}
+                      className="min-h-11 flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2 disabled:opacity-40 sm:min-h-0 sm:flex-none"
+                    >
+                      Previous
+                    </button>
+                    <span className="hidden text-sm text-slate-600 sm:block">
+                      Page {data.pagination.page} of {data.pagination.totalPages}
+                    </span>
+                    <button
+                      disabled={page >= data.pagination.totalPages}
+                      onClick={() => goToPage(page + 1)}
+                      className="min-h-11 flex-1 rounded-lg border border-slate-300 bg-white px-4 py-2 disabled:opacity-40 sm:min-h-0 sm:flex-none"
+                    >
+                      Next
+                    </button>
+                  </div>
                 </div>
               )}
             </>
