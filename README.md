@@ -6,6 +6,8 @@
 
 **See opportunities. Discover your next career.**
 
+**[Try CareerLens live](https://careerlens-frontend-o1an.onrender.com/)**
+
 CareerLens is a simple job search website for **tech jobs and internships**. It is built for students, fresh graduates, and junior developers who want to find their first or next role.
 
 It gathers jobs from public sources, cleans up the information, and shows **beginner-friendly roles first**, so you spend less time scrolling past senior jobs you cannot apply for.
